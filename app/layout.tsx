@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Fraunces, Inter_Tight, Caveat } from "next/font/google";
+import { OfflineRegistrar } from "@/components/offline-registrar";
 import "./globals.css";
 
 const fraunces = Fraunces({
@@ -21,7 +22,11 @@ const caveat = Caveat({
   display: "swap",
 });
 
+const deployHost =
+  process.env.VERCEL_PROJECT_PRODUCTION_URL ?? process.env.VERCEL_URL ?? null;
+
 export const metadata: Metadata = {
+  metadataBase: deployHost ? new URL(`https://${deployHost}`) : undefined,
   title: {
     default: "The Bureau of Misplaced Letters",
     template: "%s · The Bureau of Misplaced Letters",
@@ -43,6 +48,7 @@ export default function RootLayout({
     >
       <body className="min-h-dvh bg-paper font-sans text-ink antialiased">
         {children}
+        <OfflineRegistrar />
       </body>
     </html>
   );

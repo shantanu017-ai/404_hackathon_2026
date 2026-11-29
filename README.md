@@ -2,7 +2,7 @@
 
 A custom 404 page for the [haX.baby 404 Hackathon](https://hax.baby/hack404) (Transmission #002, 29–30 Nov 2026), world **04-B · Cute**.
 
-The site is a small, fictional bureau that has been holding undeliverable mail since 1987. Every URL is an address in the building. Ask for one that was never built and you get a sealed letter, held at the counter, addressed to you — with a note from the previous occupant of that address and a forwarding route to a room that actually exists.
+The site is a small, fictional bureau that has been holding undeliverable mail since 1987. Every URL is an address in the building. Ask for one that was never built and you get a sealed letter, held at the counter, addressed to you — **written on the server for that exact URL** — with a note from the previous occupant, a filing desk to sort it, and a forwarding route to a room that actually exists.
 
 **Live demo:** _add URL after deploy_
 **Broken link to try:** `/registry/room-9` (or `/a/b/c`)
@@ -21,6 +21,18 @@ The site is a small, fictional bureau that has been holding undeliverable mail s
 The counter is not a picture. Move the pointer (or a finger) across it: the lamp's shade swings toward your light, a warm pool falls on the paper, and if you hold the pool on the wax seal for about a second and a half, the seal softens, lifts, and the letter opens by itself. A copper ring around the seal fills while you hold it.
 
 It is driven imperatively — one `pointermove` listener and a `requestAnimationFrame` loop that writes a `--heat` custom property, so nothing re-renders while you move. The interaction is a flourish, not a gate: the **Open the letter** button always works, keyboard users never need to hold anything, and with JavaScript disabled the `<noscript>` block carries the whole letter.
+
+## The four systems behind the page
+
+**1 · A letter per URL, written on the server.** `middleware.ts` forwards the typed path as a request header; `app/not-found.tsx` renders it on demand, so the HTML that arrives already knows where you were. `lib/letter.ts` hashes the path (FNV-1a → mulberry32) and picks an occupant, a year the room was struck, a reason, an aim and a receipt number from hand-written lists. Deterministic: the same URL gives the same letter every visit, in any browser, and the visible page never depends on client JS to say something true.
+
+**2 · A filing desk.** The letter ends with the visitor's side of the job: where does this one belong? Four radio trays; the clerk's guess (from the URL) is labelled as a guess. Choosing one presses a timestamped stamp and only then reveals the primary way out — "Take the letter to the Registry". State resets when you close it.
+
+**3 · A memory of being lost.** `lib/ledger.ts` keeps a small `localStorage` ledger. Come back after missing two URLs and the page tells you: *"This browser has been lost 2 times. Last time you asked for /registry/room-9."* Same-path reloads within 2 s count once.
+
+**4 · It works offline.** `public/sw.js` (production only) caches the bureau's 404 document at install, keeps the last 24 pages you actually visited, and caches CSS/JS/fonts. Offline, a missing URL still renders the styled 404 with a real **404** status and a visible note that this is the counter kept in your browser — and pages you have visited come back at 200.
+
+The share card (`app/opengraph-image.png`, with `openGraph`/`twitter` metadata) is rendered from the same type and tokens, so a link to any dead URL posts as the bureau rather than as a generic 404.
 
 ## Run locally
 
@@ -41,7 +53,7 @@ The entire containment gate rests on one file: **`app/not-found.tsx`**.
 - Next.js App Router renders it for **any** unmatched route and returns document status **404** — `/nope` and `/a/b/c` alike.
 - There is **no** catch-all segment (`app/[...slug]/page.tsx`) and **no** rewrite to `/index.html` with a 200. Both would mask missing routes as successful, which the hackathon forbids.
 - Assets stay root-relative under `/_next/*`, so CSS, JS and fonts resolve correctly from deep paths.
-- The typed path is read client-side (`window.location.pathname`) so the page can address the letter to it. The server-rendered markup already explains the miss and links Home, and a `<noscript>` block carries the full letter.
+- `middleware.ts` forwards the path in `x-bureau-path`; the server composes the letter for it. If the browser is showing a cached copy for a different path, the client recomputes the same letter from `window.location.pathname` — same hash, same result.
 
 Verify after deploying:
 
@@ -66,6 +78,7 @@ curl -I https://your-deploy.vercel.app/                      # expect HTTP/2 200
 1. **The guestbook of the lost** — `/letterbox` keeps notes for the next visitor, in-browser only, seeded with three notes from the building.
 2. **It knows the way back** — `lib/routes.ts` matches the broken path against room names and tokens (exact, then Levenshtein ≤ 2) and only claims a guess when one is plausible; otherwise the clerk "has no idea, and says so".
 3. **A secret for the curious** — the plan skips room 04. The P.S. in the letter and the gap in the registry both point at it.
+4. **Works offline** — the counter, its fonts and its lamp are kept in a service worker; see above.
 
 ## Accessibility
 
@@ -83,8 +96,11 @@ curl -I https://your-deploy.vercel.app/                      # expect HTTP/2 200
 - document status **404** for `/registry/room-9`, `/nope` and `/a/b/c`
 - zero page errors; the only console errors are the document's own 404
 - holding the lamp on the seal opens the letter; the button opens it too; `Escape` closes it and the seal returns
-- no horizontal overflow at 390 px
-- the favicon loads (`icon.svg`, 150×150)
+- the filing desk: four trays, picking the clerk's guess stamps a dated mark, reveals the tray-specific escape link, arrow keys move between trays, and closing the letter resets the desk
+- the ledger: after a second miss on a fresh path, the page reports both the count and the previous path
+- **true offline**: a second browser with a dead proxy and the primed cache still gets a styled 404 with real status 404 for an unvisited path, and the "No network" note is shown
+- no horizontal overflow at 390 px or 360 px
+- the favicon loads (`icon.svg`, 150×150); a real `curl` run confirms 404s for misses and 200s for the four rooms
 
 Screenshots land in `.qa/` (git-ignored) for a human to look at.
 
@@ -99,22 +115,29 @@ Screenshots land in `.qa/` (git-ignored) for a human to look at.
 
 ```
 app/
-  layout.tsx        fonts, metadata, paper background
+  layout.tsx        fonts, metadata, offline registrar
   page.tsx          front counter
-  not-found.tsx     Room 404 — the deliverable
+  not-found.tsx     Room 404 — the deliverable (server-composed letter)
+  opengraph-image.png  share card
   registry/         building directory (with the missing 04)
   archive/          filed letters
   letterbox/        guestbook
   icon.svg          wax-seal favicon
 components/
-  not-found-hero.tsx  the letter, dialog, forwarding notice, secret
+  not-found-hero.tsx  the letter, dialog, filing desk, ledger, secret
   counter-scene.tsx   SVG envelope + lamp
   counter-desk.tsx    the lamp/light/seal interaction
   room-strip.tsx      always-visible escape route
+  offline-registrar.tsx  production-only service worker registration
   guestbook.tsx       localStorage guestbook
 lib/
   routes.ts         room list + fuzzy suggestion
+  letter.ts         deterministic letter per path
+  ledger.ts         "this browser has been lost n times"
   notes.ts          seed notes + storage key
+middleware.ts       forwards the typed path to the 404 renderer
+public/
+  sw.js             offline cache
 scripts/
   qa.mjs            headless-Chrome checks + screenshots
 ```

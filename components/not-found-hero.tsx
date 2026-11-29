@@ -3,26 +3,59 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { CounterDesk } from "@/components/counter-desk";
-import { suggestRoute } from "@/lib/routes";
+import { composeLetter, safePath, type Letter } from "@/lib/letter";
+import { readLedger, recordVisit } from "@/lib/ledger";
+import { ROOMS, suggestRoute, type Room } from "@/lib/routes";
 
-export function NotFoundHero() {
+type Props = {
+  serverPath: string | null;
+  serverLetter: Letter | null;
+};
+
+export function NotFoundHero({ serverPath, serverLetter }: Props) {
   const dialogRef = useRef<HTMLDialogElement>(null);
-  const [path, setPath] = useState<string | null>(null);
+  const [path, setPath] = useState<string | null>(serverPath);
+  const [letter, setLetter] = useState<Letter | null>(serverLetter);
   const [roomZero, setRoomZero] = useState(false);
   const [deskKey, setDeskKey] = useState(0);
+  const [filed, setFiled] = useState<string | null>(null);
+  const [filedAt, setFiledAt] = useState("");
+  const [misses, setMisses] = useState<{ count: number; before: string | null } | null>(null);
+  const [offline, setOffline] = useState(false);
 
   useEffect(() => {
-    setPath(decodeURIComponent(window.location.pathname));
-  }, []);
+    const live = safePath(window.location.pathname);
+    if (live !== serverPath) {
+      setPath(live);
+      setLetter(composeLetter(live));
+    }
+
+    const before = readLedger();
+    const after = recordVisit(live);
+    if (after.visits > 1) setMisses({ count: after.visits, before: before.lastPath });
+
+    setOffline(!navigator.onLine);
+    const goOnline = () => setOffline(false);
+    const goOffline = () => setOffline(true);
+    window.addEventListener("online", goOnline);
+    window.addEventListener("offline", goOffline);
+
+    // The online flag alone misses some offline modes, so also probe reachability.
+    if (navigator.onLine) {
+      fetch("/sw.js", { method: "HEAD", cache: "no-store", signal: AbortSignal.timeout(4000) })
+        .then(() => setOffline(false))
+        .catch(() => setOffline(true));
+    }
+
+    return () => {
+      window.removeEventListener("online", goOnline);
+      window.removeEventListener("offline", goOffline);
+    };
+  }, [serverPath]);
 
   const suggestion = suggestRoute(path);
-  const room = suggestion?.room ?? {
-    num: "02",
-    name: "Registry",
-    href: "/registry",
-    blurb: "Every room in the building, and who holds the key.",
-    tokens: [],
-  };
+  const room: Room = suggestion?.room ?? ROOMS[0];
+  const filedRoom = filed ? ROOMS.find((r) => r.num === filed) ?? null : null;
 
   const openLetter = useCallback(() => {
     const dialog = dialogRef.current;
@@ -34,12 +67,26 @@ export function NotFoundHero() {
   const closeLetter = useCallback(() => {
     dialogRef.current?.close();
     setRoomZero(false);
+    setFiled(null);
+    setFiledAt("");
     setDeskKey((key) => key + 1);
   }, []);
 
-  const onBackdrop = useCallback((event: React.MouseEvent<HTMLDialogElement>) => {
-    if (event.target === dialogRef.current) closeLetter();
-  }, [closeLetter]);
+  const onBackdrop = useCallback(
+    (event: React.MouseEvent<HTMLDialogElement>) => {
+      if (event.target === dialogRef.current) closeLetter();
+    },
+    [closeLetter],
+  );
+
+  const fileRoom = useCallback((target: Room) => {
+    setFiled(target.num);
+    setFiledAt(
+      new Intl.DateTimeFormat("en-GB", { day: "2-digit", month: "short", year: "numeric" })
+        .format(new Date())
+        .toUpperCase(),
+    );
+  }, []);
 
   return (
     <section aria-labelledby="miss-title">
@@ -80,13 +127,38 @@ export function NotFoundHero() {
                 </span>
               )}
             </p>
+            {letter && (
+              <p className="mt-2 text-[11px] uppercase tracking-[0.14em] text-ink-soft/70">
+                Received number {letter.receipt}
+              </p>
+            )}
           </div>
+
+          {misses && (
+            <p className="mt-3 max-w-[46ch] text-[12px] leading-snug text-ink-soft/85">
+              This browser has been lost {misses.count} times.
+              {misses.before && (
+                <>
+                  {" "}
+                  Last time you asked for{" "}
+                  <span className="text-strawberry">{misses.before}</span>.
+                </>
+              )}
+            </p>
+          )}
 
           <p className="mt-5 max-w-[46ch] text-[13.5px] leading-[1.65] text-ink-soft">
             Nothing is broken on your side. This address isn&rsquo;t deleted or
             moved — it was never built. The building has four rooms that do
             exist, listed below.
           </p>
+
+          {offline && (
+            <p className="mt-4 max-w-[46ch] border-l-2 border-copper/50 pl-3 text-[12.5px] leading-snug text-ink-soft">
+              No network. This is the copy of the counter kept in your browser —
+              the way home will be here when the connection comes back.
+            </p>
+          )}
 
           <div className="mt-8 flex flex-col items-start gap-4 sm:flex-row sm:items-center sm:gap-6">
             <button
@@ -147,7 +219,7 @@ export function NotFoundHero() {
               <span className="mx-2 text-ink/25">·</span>
               Forwarding notice
               <span className="mx-2 text-ink/25">·</span>
-              No. 000404
+              No. {letter?.receipt ?? "000404"}
             </p>
             <button
               type="button"
@@ -172,9 +244,13 @@ export function NotFoundHero() {
               now —
             </p>
             <p>
-              I had your room for thirty-eight years and never once found the
-              door. There is no room here. I asked at the counter. I checked the
-              registry. I stopped asking in 1991.
+              I held your room for {letter?.years ?? 39} years and never once
+              found the door. {letter?.reason ?? "It was pencilled in and never redrawn."}
+            </p>
+            <p>
+              What I was after was {letter?.aimed ?? "a way in"}. I asked at the
+              counter. I checked the registry. I stopped asking in{" "}
+              {letter?.stopped ?? 1991}.
             </p>
             <p>
               What I did find:{" "}
@@ -185,26 +261,96 @@ export function NotFoundHero() {
               Leave a note in the letterbox before you go. The next one will
               need it.
             </p>
-            <p className="pt-1 text-right">— M. Barreau, last occupant</p>
+            <p className="pt-1 text-right">
+              — {letter?.occupant ?? "M. Barreau"}, last occupant
+            </p>
           </div>
 
           <div className="mt-6 border-t border-dashed border-ink/25 pt-5">
-            <p className="text-[9.5px] font-semibold uppercase tracking-[0.18em] text-ink-soft">
-              Forwarding address
-            </p>
-            <Link
-              href={room.href}
-              className="mt-1.5 inline-flex items-center gap-2 font-display text-[19px] text-strawberry underline decoration-copper/40 underline-offset-4 transition-colors hover:text-ink"
-            >
-              Go to the {room.name}
-              <span aria-hidden="true">→</span>
-            </Link>
-            <p className="mt-1 text-[12px] leading-snug text-ink-soft">
-              {room.blurb}
-              {suggestion
-                ? " The clerk thinks that is what you meant."
-                : " The clerk has no idea what you meant, and says so."}
-            </p>
+            <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+              <p className="text-[9.5px] font-semibold uppercase tracking-[0.18em] text-ink-soft">
+                Filing desk
+              </p>
+              <p className="text-[11px] text-ink-soft/75">
+                {filedRoom ? "Stamped. Nothing else to do here." : "Where does this one belong?"}
+              </p>
+            </div>
+
+            <fieldset className="mt-3">
+              <legend className="sr-only">
+                Choose the room this letter should be filed with
+              </legend>
+              <div className="grid grid-cols-2 gap-2">
+                {ROOMS.map((candidate) => {
+                  const chosen = filed === candidate.num;
+                  const guess = suggestion?.room.num === candidate.num;
+                  return (
+                    <label
+                      key={candidate.num}
+                      className="relative flex cursor-pointer items-baseline gap-2.5 border border-ink/20 bg-paper/50 px-3 py-2.5 transition-colors hover:border-ink/45 has-[:checked]:border-strawberry has-[:checked]:bg-strawberry/[0.07] has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-copper"
+                    >
+                      <input
+                        type="radio"
+                        name="tray"
+                        value={candidate.num}
+                        checked={chosen}
+                        onChange={() => fileRoom(candidate)}
+                        className="sr-only"
+                      />
+                      <span className="font-display text-[11px] text-copper" aria-hidden="true">
+                        {candidate.num}
+                      </span>
+                      <span className="text-[13px] leading-tight text-ink">
+                        {candidate.name}
+                        {guess && (
+                          <span className="mt-0.5 block text-[9.5px] uppercase tracking-[0.12em] text-ink-soft/75">
+                            clerk&rsquo;s guess
+                          </span>
+                        )}
+                      </span>
+                    </label>
+                  );
+                })}
+              </div>
+            </fieldset>
+
+            <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-3" aria-live="polite">
+              {filedRoom ? (
+                <>
+                  <div aria-hidden="true" className="stamp">
+                    <span>Filed</span>
+                    <span className="stamp-date">{filedAt}</span>
+                  </div>
+                  <div>
+                    <p className="text-[12.5px] text-ink-soft">
+                      Filed with the {filedRoom.name}. The clerk will look there.
+                    </p>
+                    <Link
+                      href={filedRoom.href}
+                      className="mt-1.5 inline-flex min-h-[44px] items-center gap-2 bg-strawberry px-4 text-[13px] font-medium text-paper transition-colors hover:bg-ink"
+                    >
+                      Take the letter to the {filedRoom.name}
+                      <span aria-hidden="true">→</span>
+                    </Link>
+                  </div>
+                </>
+              ) : (
+                <p className="text-[12.5px] leading-snug text-ink-soft">
+                  {suggestion
+                    ? "The clerk's guess is marked. You may disagree."
+                    : "The clerk has no guess. Pick a tray; any of them will hold it."}
+                </p>
+              )}
+            </div>
+
+            {suggestion && !filedRoom && (
+              <Link
+                href={suggestion.room.href}
+                className="mt-2 inline-block text-[12px] text-ink-soft underline decoration-copper/40 underline-offset-4 transition-colors hover:text-ink"
+              >
+                Or go straight to the {suggestion.room.name}
+              </Link>
+            )}
           </div>
 
           <p className="mt-5 font-hand text-[20px] leading-[1.55] text-strawberry/90">
@@ -257,12 +403,13 @@ export function NotFoundHero() {
         <div className="mx-auto mb-14 max-w-[1320px] px-5 sm:px-8 lg:px-12">
           <div className="max-w-[640px] border border-ink/20 bg-[#fbf6ec] p-6">
             <p className="text-[9.5px] font-semibold uppercase tracking-[0.18em] text-copper">
-              Forwarding notice · No. 000404
+              Forwarding notice · No. {letter?.receipt ?? "000404"}
             </p>
             <p className="mt-4 font-hand text-[22px] leading-[1.6] text-strawberry">
-              I had your room for thirty-eight years and never once found the
-              door. There is no room here. What I did find: the {room.name}, one
-              floor down. Start there.
+              I held your room for {letter?.years ?? 39} years and never once
+              found the door. {letter?.reason ?? "It was pencilled in and never redrawn."}{" "}
+              What I was after was {letter?.aimed ?? "a way in"}. What I did
+              find: the {room.name}, one floor down. Start there.
             </p>
             <p className="mt-4">
               <Link

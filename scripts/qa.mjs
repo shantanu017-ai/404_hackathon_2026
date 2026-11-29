@@ -1,9 +1,11 @@
 import puppeteer from "puppeteer-core";
 import { mkdir } from "node:fs/promises";
+import { rmSync } from "node:fs";
 
 const CHROME = "C:/Program Files/Google/Chrome/Application/chrome.exe";
 const BASE = "http://localhost:3001";
 const OUT = ".qa";
+const PROFILE = `${OUT}/qa-profile`;
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const shots = [];
@@ -11,10 +13,12 @@ const problems = [];
 
 async function main() {
   await mkdir(OUT, { recursive: true });
+  rmSync(PROFILE, { recursive: true, force: true });
 
   const browser = await puppeteer.launch({
     executablePath: CHROME,
     headless: "new",
+    userDataDir: PROFILE,
     args: ["--hide-scrollbars", "--force-device-scale-factor=1"],
   });
 
@@ -82,6 +86,51 @@ async function main() {
   ));
   const sealRestored = await page.evaluate(() => document.querySelector("#seal") !== null);
 
+  // --- filing desk ---
+  await page.evaluate(() => {
+    const btn = [...document.querySelectorAll("button")].find((b) =>
+      b.textContent?.includes("Open the letter"),
+    );
+    btn?.click();
+  });
+  await page
+    .waitForFunction(() => document.querySelector("dialog")?.open === true, { timeout: 3000 })
+    .catch(() => problems.push("dialog did not reopen for the filing test"));
+  await wait(300);
+
+  const trayCount = await page.evaluate(
+    () => document.querySelectorAll('input[name="tray"]').length,
+  );
+  await page.evaluate(() => {
+    const radios = [...document.querySelectorAll('input[name="tray"]')];
+    const guess = radios.find((r) => r.closest("label")?.textContent?.includes("clerk"));
+    (guess ?? radios[1]).click();
+  });
+  await wait(450);
+  const stampText = await page.evaluate(
+    () => document.querySelector(".stamp")?.innerText.replace(/\s+/g, " ").trim() ?? null,
+  );
+  const filedHref = await page.evaluate(
+    () =>
+      [...document.querySelectorAll("a")]
+        .find((a) => a.textContent?.includes("Take the letter"))
+        ?.getAttribute("href") ?? null,
+  );
+  await page.screenshot({ path: `${OUT}/desk-404-filed.png` });
+  shots.push(`${OUT}/desk-404-filed.png`);
+
+  await page.evaluate(() => {
+    document.querySelector('input[name="tray"]')?.focus();
+  });
+  await page.keyboard.press("ArrowDown");
+  await wait(200);
+  const keyboardChecked = await page.evaluate(
+    () => document.querySelector('input[name="tray"]:checked')?.value ?? null,
+  );
+
+  await page.keyboard.press("Escape");
+  await wait(300);
+
   // --- the plain button still opens it ---
   await page.evaluate(() => {
     const btn = [...document.querySelectorAll("button")].find((b) =>
@@ -96,8 +145,20 @@ async function main() {
     .then(() => true)
     .catch(() => false);
   if (!buttonOpened) problems.push("button did not open the letter");
+  const resetAfterClose = await page.evaluate(
+    () => !document.querySelector(".stamp") && !document.querySelector('input[name="tray"]:checked'),
+  );
   await page.keyboard.press("Escape");
   await wait(250);
+
+  // --- ledger remembers a second miss ---
+  await page.goto(`${BASE}/nope`, { waitUntil: "networkidle2" });
+  const ledgerLine = await page.evaluate(() => {
+    const el = [...document.querySelectorAll("p")].find((p) =>
+      p.textContent?.includes("This browser has been lost"),
+    );
+    return el?.textContent?.replace(/\s+/g, " ").trim() ?? null;
+  });
 
   // --- keyboard focus reaches the letter and returns ---
   const focusFlow = await page.evaluate(() => {
@@ -132,7 +193,41 @@ async function main() {
   await page.screenshot({ path: `${OUT}/desk-home-full.png`, fullPage: true });
   shots.push(`${OUT}/desk-home-full.png`);
 
+  // --- offline (true offline: dead proxy, caches primed in this profile) ---
+  const swReady = await page.evaluate(async () => {
+    if (!("serviceWorker" in navigator)) return false;
+    await Promise.race([
+      navigator.serviceWorker.ready,
+      new Promise((resolve) => setTimeout(resolve, 5000)),
+    ]);
+    return true;
+  });
+  const swControlled = await page.evaluate(() => !!navigator.serviceWorker.controller);
   await browser.close();
+
+  const offlineBrowser = await puppeteer.launch({
+    executablePath: CHROME,
+    headless: "new",
+    userDataDir: PROFILE,
+    args: ["--proxy-server=http://127.0.0.1:9", "--proxy-bypass-list=<-loopback>"],
+  });
+  const offlinePage = await offlineBrowser.newPage();
+  await offlinePage.setViewport({ width: 1440, height: 980 });
+  const offlineResponse = await offlinePage
+    .goto(`${BASE}/quiet/offline/check`, { waitUntil: "domcontentloaded", timeout: 20000 })
+    .catch(() => null);
+  const offlineStatus = offlineResponse?.status() ?? "nav-error";
+  await wait(4500);
+  const offlineNotice = await offlinePage.evaluate(() =>
+    document.body.innerText.includes("No network"),
+  );
+  const offlineStyled = await offlinePage.evaluate(() => {
+    const h1 = document.querySelector("h1");
+    return h1 ? getComputedStyle(h1).fontFamily.toLowerCase().includes("fraunces") : false;
+  });
+  await offlinePage.screenshot({ path: `${OUT}/offline-404.png` });
+  shots.push(`${OUT}/offline-404.png`);
+  await offlineBrowser.close();
 
   console.log(
     JSON.stringify(
@@ -144,9 +239,20 @@ async function main() {
         lampOpened,
         closedByEscape,
         sealRestored,
+        trayCount,
+        stampText,
+        filedHref,
+        keyboardChecked,
+        resetAfterClose,
+        ledgerLine,
         buttonOpened,
         focusFlow,
         iconResult,
+        swReady,
+        swControlled,
+        offlineStatus,
+        offlineNotice,
+        offlineStyled,
         mobileHorizontalOverflowPx: overflow,
         consoleErrors,
         failedRequests,
