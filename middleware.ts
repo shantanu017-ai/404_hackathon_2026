@@ -12,5 +12,7 @@ export function middleware(request: NextRequest) {
 }
 
 export const config = {
+  // Node runtime: Vercel refuses Edge middleware for unclaimed deployments.
+  runtime: "nodejs",
   matcher: ["/((?!_next/|icon.svg|favicon.ico).*)"],
 };
