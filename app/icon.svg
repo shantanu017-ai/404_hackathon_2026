@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="A wax seal stamped 404">
+  <rect width="64" height="64" rx="10" fill="#f4ede1"/>
+  <circle cx="32" cy="32" r="23" fill="#b87579"/>
+  <circle cx="32" cy="32" r="17.5" fill="none" stroke="#8e5257" stroke-width="1.4" opacity="0.8"/>
+  <text x="32" y="38.5" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-size="16" fill="#f4ede1">404</text>
+</svg>

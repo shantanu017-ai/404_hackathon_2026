@@ -1,1 +1,120 @@
-hellousers whats going on.
+# The Bureau of Misplaced Letters — Room 404
+
+A custom 404 page for the [haX.baby 404 Hackathon](https://hax.baby/hack404) (Transmission #002, 29–30 Nov 2026), world **04-B · Cute**.
+
+The site is a small, fictional bureau that has been holding undeliverable mail since 1987. Every URL is an address in the building. Ask for one that was never built and you get a sealed letter, held at the counter, addressed to you — with a note from the previous occupant of that address and a forwarding route to a room that actually exists.
+
+**Live demo:** _add URL after deploy_
+**Broken link to try:** `/registry/room-9` (or `/a/b/c`)
+**Repo:** _add URL after push_
+
+## Stack
+
+- **Next.js 15** (App Router, React 19, TypeScript strict)
+- **Tailwind CSS v4** (theme tokens in `app/globals.css`)
+- **next/font** self-hosted Fraunces, Inter Tight, Caveat
+- Motion is installed but the page ships without it: the only motion is CSS transitions on the envelope, the wax and the dialog, which keeps the JS small and respects `prefers-reduced-motion` without a second code path. No GSAP, no Lenis — there is nothing on this page worth hijacking the scroll for.
+- No analytics, no cookies, no tracking, no backend, no database.
+
+## The signature interaction
+
+The counter is not a picture. Move the pointer (or a finger) across it: the lamp's shade swings toward your light, a warm pool falls on the paper, and if you hold the pool on the wax seal for about a second and a half, the seal softens, lifts, and the letter opens by itself. A copper ring around the seal fills while you hold it.
+
+It is driven imperatively — one `pointermove` listener and a `requestAnimationFrame` loop that writes a `--heat` custom property, so nothing re-renders while you move. The interaction is a flourish, not a gate: the **Open the letter** button always works, keyboard users never need to hold anything, and with JavaScript disabled the `<noscript>` block carries the whole letter.
+
+## Run locally
+
+```bash
+npm install
+npm run dev      # http://localhost:3000
+```
+
+```bash
+npm run build && npm start   # production build
+npx tsc --noEmit             # type check
+```
+
+## How the real HTTP 404 works
+
+The entire containment gate rests on one file: **`app/not-found.tsx`**.
+
+- Next.js App Router renders it for **any** unmatched route and returns document status **404** — `/nope` and `/a/b/c` alike.
+- There is **no** catch-all segment (`app/[...slug]/page.tsx`) and **no** rewrite to `/index.html` with a 200. Both would mask missing routes as successful, which the hackathon forbids.
+- Assets stay root-relative under `/_next/*`, so CSS, JS and fonts resolve correctly from deep paths.
+- The typed path is read client-side (`window.location.pathname`) so the page can address the letter to it. The server-rendered markup already explains the miss and links Home, and a `<noscript>` block carries the full letter.
+
+Verify after deploying:
+
+```bash
+curl -I https://your-deploy.vercel.app/this-does-not-exist   # expect HTTP/2 404
+curl -I https://your-deploy.vercel.app/a/b/c                 # expect HTTP/2 404
+curl -I https://your-deploy.vercel.app/                      # expect HTTP/2 200
+```
+
+## Routes
+
+| Route        | What it is                                               |
+| ------------ | -------------------------------------------------------- |
+| `/`          | Front counter — the site the 404 belongs to               |
+| `/registry`  | Every room in the building; numbers 01, 02, 03, 05        |
+| `/archive`   | Filed letters from addresses that were never built        |
+| `/letterbox` | Guestbook — notes kept in `localStorage`                  |
+| any other    | **Room 404** — the sealed letter and its forwarding notice |
+
+## Side quests shipped
+
+1. **The guestbook of the lost** — `/letterbox` keeps notes for the next visitor, in-browser only, seeded with three notes from the building.
+2. **It knows the way back** — `lib/routes.ts` matches the broken path against room names and tokens (exact, then Levenshtein ≤ 2) and only claims a guess when one is plausible; otherwise the clerk "has no idea, and says so".
+3. **A secret for the curious** — the plan skips room 04. The P.S. in the letter and the gap in the registry both point at it.
+
+## Accessibility
+
+- Focus-visible rings on every interactive element, semantic landmarks, skip link.
+- The letter is a native `<dialog>`: focus is trapped while open, `Escape` closes it, focus returns to the opener.
+- **Colour contrast** measured against the paper background: ink 13.5:1, ink-soft 7.0:1, strawberry 10.0:1, copper 4.6:1; wax (3.1:1) is used for graphics only.
+- The lamp interaction is pointer-only sugar; every path through the page is reachable with Tab and Enter.
+- `prefers-reduced-motion` disables every transition and animation.
+- Silent by default — there is no audio at all, so there is nothing to mute.
+
+## What was tested
+
+`node scripts/qa.mjs` drives a production build (`npx next start`) in headless Chrome and asserts, on every run:
+
+- document status **404** for `/registry/room-9`, `/nope` and `/a/b/c`
+- zero page errors; the only console errors are the document's own 404
+- holding the lamp on the seal opens the letter; the button opens it too; `Escape` closes it and the seal returns
+- no horizontal overflow at 390 px
+- the favicon loads (`icon.svg`, 150×150)
+
+Screenshots land in `.qa/` (git-ignored) for a human to look at.
+
+## Honest disclosure
+
+- **Design and code** were written during the sprint window with an AI pair (Qoder / Claude) acting as design partner, pair programmer and reviewer. Copy, art direction, component code and QA were produced in that collaboration and reviewed by the human author.
+- **Fonts:** Fraunces, Inter Tight and Caveat, all SIL Open Font License, served via `next/font`.
+- **Art:** every illustration is hand-authored SVG in this repository (`components/counter-scene.tsx`, `app/icon.svg`). No third-party images.
+- **No copied templates.** The reference "worlds" published by the organisers were used for tone only; this setting, the letter, the registry and the Room 0 secret are original to this project.
+
+## Contents
+
+```
+app/
+  layout.tsx        fonts, metadata, paper background
+  page.tsx          front counter
+  not-found.tsx     Room 404 — the deliverable
+  registry/         building directory (with the missing 04)
+  archive/          filed letters
+  letterbox/        guestbook
+  icon.svg          wax-seal favicon
+components/
+  not-found-hero.tsx  the letter, dialog, forwarding notice, secret
+  counter-scene.tsx   SVG envelope + lamp
+  counter-desk.tsx    the lamp/light/seal interaction
+  room-strip.tsx      always-visible escape route
+  guestbook.tsx       localStorage guestbook
+lib/
+  routes.ts         room list + fuzzy suggestion
+  notes.ts          seed notes + storage key
+scripts/
+  qa.mjs            headless-Chrome checks + screenshots
+```
