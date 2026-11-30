@@ -51,7 +51,7 @@ export default function RegistryPage() {
               <span className="col-span-2 text-[13px] leading-snug text-ink-soft md:col-span-1">
                 1987. The key was never cut.{" "}
                 <Link
-                  href="/room-404"
+                  href="/room-04"
                   prefetch={false}
                   className="whitespace-nowrap text-ink underline decoration-copper/60 underline-offset-4 hover:decoration-copper"
                 >

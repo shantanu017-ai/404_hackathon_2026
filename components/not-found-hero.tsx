@@ -3,9 +3,13 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { CounterDesk } from "@/components/counter-desk";
+import { SoundToggle } from "@/components/sound-toggle";
+import { COPY, LANGS, ROOM_COPY } from "@/lib/i18n";
+import { readLang, subscribeLang, writeLang, type Lang } from "@/lib/lang";
 import { composeLetter, safePath, type Letter } from "@/lib/letter";
 import { readLedger, recordVisit } from "@/lib/ledger";
 import { ROOMS, suggestRoute, type Room } from "@/lib/routes";
+import { playClick, playPaper } from "@/lib/sound";
 
 type Props = {
   serverPath: string | null;
@@ -22,6 +26,16 @@ export function NotFoundHero({ serverPath, serverLetter }: Props) {
   const [filedAt, setFiledAt] = useState("");
   const [misses, setMisses] = useState<{ count: number; before: string | null } | null>(null);
   const [offline, setOffline] = useState(false);
+  const [lang, setLangState] = useState<Lang>("en");
+
+  useEffect(() => {
+    setLangState(readLang());
+    return subscribeLang(setLangState);
+  }, []);
+
+  const chooseLang = useCallback((next: Lang) => {
+    writeLang(next);
+  }, []);
 
   useEffect(() => {
     const live = safePath(window.location.pathname);
@@ -55,11 +69,15 @@ export function NotFoundHero({ serverPath, serverLetter }: Props) {
 
   const suggestion = suggestRoute(path);
   const room: Room = suggestion?.room ?? ROOMS[0];
+  const t = COPY[lang];
+  const roomName = (candidate: Room) =>
+    ROOM_COPY[lang][candidate.num]?.name ?? candidate.name;
   const filedRoom = filed ? ROOMS.find((r) => r.num === filed) ?? null : null;
 
   const openLetter = useCallback(() => {
     const dialog = dialogRef.current;
     if (!dialog) return;
+    playPaper();
     dialog.showModal();
     requestAnimationFrame(() => dialog.focus());
   }, []);
@@ -80,6 +98,7 @@ export function NotFoundHero({ serverPath, serverLetter }: Props) {
   );
 
   const fileRoom = useCallback((target: Room) => {
+    playClick();
     setFiled(target.num);
     setFiledAt(
       new Intl.DateTimeFormat("en-GB", { day: "2-digit", month: "short", year: "numeric" })
@@ -92,31 +111,50 @@ export function NotFoundHero({ serverPath, serverLetter }: Props) {
     <section aria-labelledby="miss-title">
       <div className="mx-auto grid max-w-[1320px] grid-cols-1 gap-11 px-5 pb-12 pt-9 sm:px-8 md:pt-12 lg:grid-cols-12 lg:gap-10 lg:px-12 lg:pb-20 lg:pt-16">
         <div className="lg:col-span-6">
-          <p className="eyebrow flex items-center gap-3">
-            <span aria-hidden="true" className="h-px w-7 shrink-0 bg-copper/60" />
-            <span>
-              Room 404
-              <span className="hidden sm:inline"> · Undeliverable mail</span> ·
-              Held since 1987
-            </span>
-          </p>
+          <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
+            <p className="eyebrow flex items-center gap-3">
+              <span aria-hidden="true" className="h-px w-7 shrink-0 bg-copper/60" />
+              <span>{t.eyebrow}</span>
+            </p>
+            <div
+              role="group"
+              aria-label={t.language}
+              className="flex items-center gap-0.5 text-[10.5px] font-semibold uppercase tracking-[0.14em]"
+            >
+              {LANGS.map((entry) => (
+                <button
+                  key={entry.code}
+                  type="button"
+                  lang={entry.code}
+                  aria-pressed={lang === entry.code}
+                  title={entry.label}
+                  onClick={() => chooseLang(entry.code)}
+                  className={`min-h-[32px] px-2 transition-colors ${
+                    lang === entry.code
+                      ? "text-ink underline decoration-copper decoration-2 underline-offset-4"
+                      : "text-ink-soft/70 hover:text-ink"
+                  }`}
+                >
+                  {entry.short}
+                </button>
+              ))}
+            </div>
+          </div>
 
           <h1
             id="miss-title"
             className="mt-5 font-display text-[42px] leading-[1.02] tracking-[-0.022em] sm:text-[58px] lg:text-[64px] xl:text-[70px]"
           >
-            This address was <em className="italic text-copper">never built.</em>
+            {t.titleA} <em className="italic text-copper">{t.titleB}</em>
           </h1>
 
           <p className="mt-6 max-w-[44ch] text-[16px] leading-[1.62] text-ink-soft sm:text-[17.5px]">
-            The mail arrived anyway. Your letter has been on this counter since
-            1987 — the wax never quite set. Warm it and read what the last
-            occupant left behind.
+            {t.intro}
           </p>
 
           <div className="mt-8 max-w-[46ch] border-y border-ink/15 py-4">
             <p className="text-[9.5px] font-semibold uppercase tracking-[0.2em] text-ink-soft">
-              Held for the occupant of
+              {t.heldFor}
             </p>
             <p className="mt-1.5 break-all font-display text-[20px] leading-snug text-strawberry sm:text-[23px]">
               {path ? (
@@ -129,34 +167,30 @@ export function NotFoundHero({ serverPath, serverLetter }: Props) {
             </p>
             {letter && (
               <p className="mt-2 text-[11px] uppercase tracking-[0.14em] text-ink-soft/70">
-                Received number {letter.receipt}
+                {t.received(letter.receipt)}
               </p>
             )}
           </div>
 
           {misses && (
             <p className="mt-3 max-w-[46ch] text-[12px] leading-snug text-ink-soft/85">
-              This browser has been lost {misses.count} times.
+              {t.lostTimes(misses.count)}
               {misses.before && (
                 <>
                   {" "}
-                  Last time you asked for{" "}
-                  <span className="text-strawberry">{misses.before}</span>.
+                  {t.lastTime(misses.before)}
                 </>
               )}
             </p>
           )}
 
           <p className="mt-5 max-w-[46ch] text-[13.5px] leading-[1.65] text-ink-soft">
-            Nothing is broken on your side. This address isn&rsquo;t deleted or
-            moved — it was never built. The building has four rooms that do
-            exist, listed below.
+            {t.explain}
           </p>
 
           {offline && (
             <p className="mt-4 max-w-[46ch] border-l-2 border-copper/50 pl-3 text-[12.5px] leading-snug text-ink-soft">
-              No network. This is the copy of the counter kept in your browser —
-              the way home will be here when the connection comes back.
+              {t.offline}
             </p>
           )}
 
@@ -166,7 +200,7 @@ export function NotFoundHero({ serverPath, serverLetter }: Props) {
               onClick={openLetter}
               className="group inline-flex min-h-[52px] items-center gap-3 bg-strawberry px-6 py-3.5 text-[14px] font-medium tracking-[0.01em] text-paper transition-colors hover:bg-ink"
             >
-              Open the letter
+              {t.open}
               <span
                 aria-hidden="true"
                 className="transition-transform duration-200 group-hover:translate-x-1"
@@ -175,14 +209,12 @@ export function NotFoundHero({ serverPath, serverLetter }: Props) {
               </span>
             </button>
             <p className="text-[12.5px] leading-snug text-ink-soft">
-              Or{" "}
               <Link
                 href="/"
                 className="underline decoration-copper/50 underline-offset-4 transition-colors hover:text-ink hover:decoration-copper"
               >
-                go straight to the counter
+                {t.orStraight(roomName(ROOMS[0]))}
               </Link>
-              .
             </p>
           </div>
         </div>
@@ -193,10 +225,16 @@ export function NotFoundHero({ serverPath, serverLetter }: Props) {
             onOpen={openLetter}
             className="paper-grain px-3 py-4 sm:px-5 sm:py-6"
           />
-          <p className="mt-3 flex items-center justify-between gap-4 text-[10.5px] uppercase tracking-[0.18em] text-ink-soft/70">
-            <span>Counter, 6:40 p.m.</span>
-            <span>nobody at the desk</span>
-          </p>
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+            <p className="flex items-center gap-2 text-[10.5px] uppercase tracking-[0.18em] text-ink-soft/70">
+              <span>{t.counterLine}</span>
+              <span aria-hidden="true" className="text-ink/20">
+                ·
+              </span>
+              <span>{t.deskLine}</span>
+            </p>
+            <SoundToggle />
+          </div>
         </div>
       </div>
 
@@ -269,10 +307,10 @@ export function NotFoundHero({ serverPath, serverLetter }: Props) {
           <div className="mt-6 border-t border-dashed border-ink/25 pt-5">
             <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
               <p className="text-[9.5px] font-semibold uppercase tracking-[0.18em] text-ink-soft">
-                Filing desk
+                {t.filingDesk}
               </p>
               <p className="text-[11px] text-ink-soft/75">
-                {filedRoom ? "Stamped. Nothing else to do here." : "Where does this one belong?"}
+                {filedRoom ? t.filedDone : t.filedAsk}
               </p>
             </div>
 
@@ -301,10 +339,10 @@ export function NotFoundHero({ serverPath, serverLetter }: Props) {
                         {candidate.num}
                       </span>
                       <span className="text-[13px] leading-tight text-ink">
-                        {candidate.name}
+                        {roomName(candidate)}
                         {guess && (
                           <span className="mt-0.5 block text-[9.5px] uppercase tracking-[0.12em] text-ink-soft/75">
-                            clerk&rsquo;s guess
+                            {t.guess}
                           </span>
                         )}
                       </span>
@@ -323,22 +361,20 @@ export function NotFoundHero({ serverPath, serverLetter }: Props) {
                   </div>
                   <div>
                     <p className="text-[12.5px] text-ink-soft">
-                      Filed with the {filedRoom.name}. The clerk will look there.
+                      {t.filedWith(roomName(filedRoom))}
                     </p>
                     <Link
                       href={filedRoom.href}
                       className="mt-1.5 inline-flex min-h-[44px] items-center gap-2 bg-strawberry px-4 text-[13px] font-medium text-paper transition-colors hover:bg-ink"
                     >
-                      Take the letter to the {filedRoom.name}
+                      {t.takeTo(roomName(filedRoom))}
                       <span aria-hidden="true">→</span>
                     </Link>
                   </div>
                 </>
               ) : (
                 <p className="text-[12.5px] leading-snug text-ink-soft">
-                  {suggestion
-                    ? "The clerk's guess is marked. You may disagree."
-                    : "The clerk has no guess. Pick a tray; any of them will hold it."}
+                  {suggestion ? t.guessMarked : t.noGuess}
                 </p>
               )}
             </div>
@@ -348,7 +384,7 @@ export function NotFoundHero({ serverPath, serverLetter }: Props) {
                 href={suggestion.room.href}
                 className="mt-2 inline-block text-[12px] text-ink-soft underline decoration-copper/40 underline-offset-4 transition-colors hover:text-ink"
               >
-                Or go straight to the {suggestion.room.name}
+                {t.orStraight(roomName(suggestion.room))}
               </Link>
             )}
           </div>
@@ -378,6 +414,17 @@ export function NotFoundHero({ serverPath, serverLetter }: Props) {
                 Nothing is held here, and nothing is missing here. Take the
                 rooms below and go home before the lamps go out.
               </p>
+              <p className="mt-2 text-[12.5px] leading-relaxed text-ink-soft">
+                Or take the other number.{" "}
+                <Link
+                  href="/room-04"
+                  prefetch={false}
+                  className="text-ink underline decoration-copper/60 underline-offset-4 hover:decoration-copper"
+                >
+                  Try the door at 04
+                </Link>
+                . The registry says it was struck, but the handle is warm.
+              </p>
             </div>
           )}
 
@@ -387,13 +434,13 @@ export function NotFoundHero({ serverPath, serverLetter }: Props) {
               onClick={closeLetter}
               className="min-h-[44px] border border-ink/25 px-4 text-[12.5px] font-medium text-ink transition-colors hover:border-ink/60 hover:bg-paper-deep/50"
             >
-              Seal it again
+              {t.sealAgain}
             </button>
             <Link
               href="/letterbox"
               className="text-[12.5px] text-ink-soft underline decoration-copper/50 underline-offset-4 transition-colors hover:text-ink"
             >
-              Leave a note in the letterbox
+              {t.leaveNote}
             </Link>
           </div>
         </div>

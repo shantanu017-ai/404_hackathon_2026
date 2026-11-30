@@ -169,12 +169,118 @@ async function main() {
     return document.activeElement?.textContent?.includes("Open the letter") ?? false;
   });
 
+  // --- the hidden room: cord, ledger line, sound toggle ---
+  await page.goto(`${BASE}/room-04`, { waitUntil: "networkidle2" });
+  const room04Idle = await page.$eval("#room04-note", (el) => el.innerText.trim());
+  await page.evaluate(() => {
+    [...document.querySelectorAll("button")]
+      .find((b) => b.textContent?.includes("Pull the cord"))
+      ?.click();
+  });
+  await wait(700);
+  const room04After = await page.$eval("#room04-note", (el) =>
+    el.innerText.replace(/\s+/g, " ").trim(),
+  );
+  const room04Lit = room04After.includes("the key is held by nobody");
+  const room04Ledger = /lost \d+ time|without getting lost/.test(room04After);
+  await page.screenshot({ path: `${OUT}/room04-lit.png` });
+  shots.push(`${OUT}/room04-lit.png`);
+
+  // --- sound is silent until asked, then remembered ---
+  const soundDefault = await page.evaluate(() => {
+    const b = [...document.querySelectorAll("button")].find((x) =>
+      x.textContent?.trim().startsWith("Sound"),
+    );
+    return { label: b?.textContent?.trim() ?? null, pressed: b?.getAttribute("aria-pressed") ?? null };
+  });
+  await page.evaluate(() => {
+    [...document.querySelectorAll("button")]
+      .find((b) => b.textContent?.trim().startsWith("Sound"))
+      ?.click();
+  });
+  await wait(300);
+  const soundOn = await page.evaluate(() => {
+    const b = [...document.querySelectorAll("button")].find((x) =>
+      x.textContent?.trim().startsWith("Sound"),
+    );
+    return {
+      stored: localStorage.getItem("bml.sound.v1"),
+      pressed: b?.getAttribute("aria-pressed") ?? null,
+    };
+  });
+  await page.evaluate(() => {
+    [...document.querySelectorAll("button")]
+      .find((b) => b.textContent?.trim().startsWith("Sound"))
+      ?.click();
+  });
+
+  // --- three languages, kept across a reload ---
+  await page.goto(`${BASE}/nope`, { waitUntil: "networkidle2" });
+  const langEn = await page.$eval("h1", (el) => el.textContent.replace(/\s+/g, " ").trim());
+  await page.evaluate(() => document.querySelector('button[lang="hi"]')?.click());
+  await wait(250);
+  const langHi = await page.evaluate(() => ({
+    h1: document.querySelector("h1").textContent.replace(/\s+/g, " ").trim(),
+    htmlLang: document.documentElement.lang,
+    stored: localStorage.getItem("bml.lang.v1"),
+  }));
+  await page.evaluate(() => document.querySelector('button[lang="es"]')?.click());
+  await wait(250);
+  const langEs = await page.evaluate(() => ({
+    h1: document.querySelector("h1").textContent.replace(/\s+/g, " ").trim(),
+    rooms: document.querySelector("nav[aria-labelledby] h2")?.textContent?.trim() ?? null,
+    stored: localStorage.getItem("bml.lang.v1"),
+  }));
+  await page.reload({ waitUntil: "networkidle2" });
+  const langPersisted = await page.evaluate(() => ({
+    h1: document.querySelector("h1").textContent.replace(/\s+/g, " ").trim(),
+    htmlLang: document.documentElement.lang,
+  }));
+  await page.evaluate(() => document.querySelector('button[lang="en"]')?.click());
+  await wait(200);
+
+  // --- reduced motion: nothing animates, the letter still opens ---
+  await page.emulateMediaFeatures([{ name: "prefers-reduced-motion", value: "reduce" }]);
+  await page.goto(`${BASE}/room-04`, { waitUntil: "networkidle2" });
+  await page.evaluate(() => {
+    [...document.querySelectorAll("button")]
+      .find((b) => b.textContent?.includes("Pull the cord"))
+      ?.click();
+  });
+  await wait(300);
+  const reducedMotion = await page.evaluate(() => {
+    const el = document.querySelector(".room04-reveal");
+    if (!el) return "missing";
+    const s = getComputedStyle(el);
+    return { name: s.animationName, duration: parseFloat(s.animationDuration) };
+  });
+  await page.goto(`${BASE}/nope`, { waitUntil: "networkidle2" });
+  await page.evaluate(() => {
+    [...document.querySelectorAll("button")]
+      .find((b) => b.textContent?.includes("Open the letter"))
+      ?.click();
+  });
+  const reducedDialog = await page
+    .waitForFunction(() => document.querySelector("dialog")?.open === true, { timeout: 3000 })
+    .then(() => true)
+    .catch(() => false);
+  await page.keyboard.press("Escape");
+  await page.emulateMediaFeatures([{ name: "prefers-reduced-motion", value: "no-preference" }]);
+  if (reducedMotion === "missing" || reducedMotion.duration > 0.002)
+    problems.push(`reduced motion still animates: ${JSON.stringify(reducedMotion)}`);
+  if (!reducedDialog) problems.push("letter did not open under reduced motion");
+
   // --- mobile 404 ---
   await page.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true });
   await page.goto(`${BASE}/nope`, { waitUntil: "networkidle2" });
   await page.screenshot({ path: `${OUT}/mob-404-full.png`, fullPage: true });
   shots.push(`${OUT}/mob-404-full.png`);
   const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  );
+  await page.setViewport({ width: 360, height: 780, isMobile: true, hasTouch: true });
+  await page.goto(`${BASE}/nope`, { waitUntil: "networkidle2" });
+  const overflow360 = await page.evaluate(
     () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
   );
 
@@ -247,6 +353,17 @@ async function main() {
         ledgerLine,
         buttonOpened,
         focusFlow,
+        room04Idle: room04Idle.slice(0, 80),
+        room04Lit,
+        room04Ledger,
+        soundDefault,
+        soundOn,
+        langEn,
+        langHi,
+        langEs,
+        langPersisted,
+        reducedMotion,
+        reducedDialog,
         iconResult,
         swReady,
         swControlled,
@@ -254,6 +371,7 @@ async function main() {
         offlineNotice,
         offlineStyled,
         mobileHorizontalOverflowPx: overflow,
+        mobileHorizontalOverflowPx360: overflow360,
         consoleErrors,
         failedRequests,
         problems,

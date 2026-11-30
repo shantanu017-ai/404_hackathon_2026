@@ -34,6 +34,12 @@ It is driven imperatively — one `pointermove` listener and a `requestAnimation
 
 The share card (`app/opengraph-image.png`, with `openGraph`/`twitter` metadata) is rendered from the same type and tokens, so a link to any dead URL posts as the bureau rather than as a generic 404.
 
+**5 · Room 04, for the curious.** The building plan skips a number. The registry gap and the letter's P.S. both point at it; `/room-04` is a quiet, dark sorting room you can only reach by noticing. Pull the cord and the room tells you what it kept, plus what the ledger remembers about you.
+
+**6 · A room tone you choose to hear.** The page is silent on load and there is no autoplay: a visible **Sound off** control sits under the counter (and in Room 04). Turn it on and you get a low room hum plus soft paper and click sounds on the letter and the filing desk. The preference is stored, and every sound respects the mute.
+
+**7 · Help in three languages.** The lost visitor can switch the 404 between English, हिन्दी and Español — headline, letter framing, the filing desk, the escape route and the room strip all translate — and the choice persists. Room names and blurbs translate too, so a lost visitor who does not read English can still find their way out.
+
 ## Run locally
 
 ```bash
@@ -71,13 +77,14 @@ curl -I https://your-deploy.vercel.app/                      # expect HTTP/2 200
 | `/registry`  | Every room in the building; numbers 01, 02, 03, 05        |
 | `/archive`   | Filed letters from addresses that were never built        |
 | `/letterbox` | Guestbook — notes kept in `localStorage`                  |
+| `/room-04`   | The room the plan skipped; noindex, reached by noticing   |
 | any other    | **Room 404** — the sealed letter and its forwarding notice |
 
 ## Side quests shipped
 
 1. **The guestbook of the lost** — `/letterbox` keeps notes for the next visitor, in-browser only, seeded with three notes from the building.
 2. **It knows the way back** — `lib/routes.ts` matches the broken path against room names and tokens (exact, then Levenshtein ≤ 2) and only claims a guess when one is plausible; otherwise the clerk "has no idea, and says so".
-3. **A secret for the curious** — the plan skips room 04. The P.S. in the letter and the gap in the registry both point at it.
+3. **A secret for the curious** — the plan skips room 04. The P.S. in the letter and the gap in the registry both lead to `/room-04`, a sorting room with a cord to pull.
 4. **Works offline** — the counter, its fonts and its lamp are kept in a service worker; see above.
 
 ## Accessibility
@@ -86,8 +93,8 @@ curl -I https://your-deploy.vercel.app/                      # expect HTTP/2 200
 - The letter is a native `<dialog>`: focus is trapped while open, `Escape` closes it, focus returns to the opener.
 - **Colour contrast** measured against the paper background: ink 13.5:1, ink-soft 7.0:1, strawberry 10.0:1, copper 4.6:1; wax (3.1:1) is used for graphics only.
 - The lamp interaction is pointer-only sugar; every path through the page is reachable with Tab and Enter.
-- `prefers-reduced-motion` disables every transition and animation.
-- Silent by default — there is no audio at all, so there is nothing to mute.
+- `prefers-reduced-motion` collapses every transition and animation to an instant end state; the letter and Room 04 still open.
+- Silent on load: there is no autoplay and no audio until the visitor turns the visible **Sound off** control on.
 
 ## What was tested
 
@@ -98,6 +105,10 @@ curl -I https://your-deploy.vercel.app/                      # expect HTTP/2 200
 - holding the lamp on the seal opens the letter; the button opens it too; `Escape` closes it and the seal returns
 - the filing desk: four trays, picking the clerk's guess stamps a dated mark, reveals the tray-specific escape link, arrow keys move between trays, and closing the letter resets the desk
 - the ledger: after a second miss on a fresh path, the page reports both the count and the previous path
+- Room 04: the cord reveals the note, the ledger line renders, the sound control works
+- sound: off on load (`aria-pressed="false"`), turning it on stores the preference, the label and `aria-pressed` follow
+- languages: EN → हिन्दी → ES translate the headline and room strip, `<html lang>` follows, the choice survives a reload
+- **reduced motion**: animations collapse to ~0 ms and the letter still opens
 - **true offline**: a second browser with a dead proxy and the primed cache still gets a styled 404 with real status 404 for an unvisited path, and the "No network" note is shown
 - no horizontal overflow at 390 px or 360 px
 - the favicon loads (`icon.svg`, 150×150); a real `curl` run confirms 404s for misses and 200s for the four rooms
@@ -122,12 +133,15 @@ app/
   registry/         building directory (with the missing 04)
   archive/          filed letters
   letterbox/        guestbook
+  room-04/          the room the plan skipped
   icon.svg          wax-seal favicon
 components/
-  not-found-hero.tsx  the letter, dialog, filing desk, ledger, secret
+  not-found-hero.tsx  the letter, dialog, filing desk, ledger, language switch
   counter-scene.tsx   SVG envelope + lamp
   counter-desk.tsx    the lamp/light/seal interaction
   room-strip.tsx      always-visible escape route
+  room-04-panel.tsx   the cord, the registry note, the ledger line
+  sound-toggle.tsx    visible mute, silent default
   offline-registrar.tsx  production-only service worker registration
   guestbook.tsx       localStorage guestbook
 lib/
@@ -135,6 +149,9 @@ lib/
   letter.ts         deterministic letter per path
   ledger.ts         "this browser has been lost n times"
   notes.ts          seed notes + storage key
+  i18n.ts           EN / हिन्दी / ES copy and room names
+  lang.ts           language choice, persisted
+  sound.ts          opt-in room tone and paper sounds
 middleware.ts       forwards the typed path to the 404 renderer
 public/
   sw.js             offline cache
