@@ -13,12 +13,14 @@ The site is a small, fictional bureau that has been holding undeliverable mail s
 - **Next.js 15** (App Router, React 19, TypeScript strict)
 - **Tailwind CSS v4** (theme tokens in `app/globals.css`)
 - **next/font** self-hosted Fraunces, Inter Tight, Caveat
-- Motion is installed but the page ships without it: the only motion is CSS transitions on the envelope, the wax and the dialog, which keeps the JS small and respects `prefers-reduced-motion` without a second code path. No GSAP, no Lenis — there is nothing on this page worth hijacking the scroll for.
+- Motion is installed but the page ships without it: transitions plus a few ambient CSS keyframes (envelope float, lamp breath, dust drift, seal tick, bell swing), all collapsed to zero duration under `prefers-reduced-motion`; the lamp follows the pointer from one imperative `requestAnimationFrame` loop. No GSAP, no Lenis — there is nothing on this page worth hijacking the scroll for.
 - No analytics, no cookies, no tracking, no backend, no database.
 
 ## The signature interaction
 
-The counter is not a picture. Move the pointer (or a finger) across it: the lamp's shade swings toward your light, a warm pool falls on the paper, and if you hold the pool on the wax seal for about a second and a half, the seal softens, lifts, and the letter opens by itself. A copper ring around the seal fills while you hold it.
+The counter is not a picture, and it does not sit still. The envelope floats a hair, the lamp's halo breathes, dust drifts up through the light and the dashed ring on the seal turns slowly; the caption keeps the visitor's own local time with a pulsing dot. A small brass bell sits on the counter: click it (or Tab to it and press Enter) and it swings, dings, and the hint admits that nobody is coming.
+
+Move the pointer (or a finger) across the counter: the lamp's shade swings toward your light, a warm pool falls on the paper, and if you hold the pool on the wax seal for about a second and a half, the seal softens, lifts, and the letter opens by itself. A copper ring around the seal fills while you hold it. Ambient motion pauses the moment the letter opens.
 
 It is driven imperatively — one `pointermove` listener and a `requestAnimationFrame` loop that writes a `--heat` custom property, so nothing re-renders while you move. The interaction is a flourish, not a gate: the **Open the letter** button always works, keyboard users never need to hold anything, and with JavaScript disabled the `<noscript>` block carries the whole letter.
 
@@ -105,6 +107,8 @@ curl -I https://your-deploy.vercel.app/                      # expect HTTP/2 200
 - holding the lamp on the seal opens the letter; the button opens it too; `Escape` closes it and the seal returns
 - the filing desk: four trays, picking the clerk's guess stamps a dated mark, reveals the tray-specific escape link, arrow keys move between trays, and closing the letter resets the desk
 - the ledger: after a second miss on a fresh path, the page reports both the count and the previous path
+- the signature motion: the envelope, halo, seal ring, dust and counter dot all run under `no-preference`, and the two desk frames differ a second apart
+- the bell: swings, sets `is-ringing`, and the hint changes to "Nobody comes…" (also reachable with Tab + Enter)
 - Room 04: the cord reveals the note, the ledger line renders, the sound control works
 - sound: off on load (`aria-pressed="false"`), turning it on stores the preference, the label and `aria-pressed` follow
 - languages: EN → हिन्दी → ES translate the headline and room strip, `<html lang>` follows, the choice survives a reload

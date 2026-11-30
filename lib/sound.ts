@@ -120,3 +120,25 @@ export function playClick() {
 export function playPaper() {
   burst("paper");
 }
+
+/** A small brass ding, two partials, gone in half a second. */
+export function playBell() {
+  const a = audio;
+  if (!a || !readSound()) return;
+  const { ctx } = a;
+  const now = ctx.currentTime;
+
+  [880, 1320].forEach((freq, i) => {
+    const osc = ctx.createOscillator();
+    const env = ctx.createGain();
+    osc.type = "sine";
+    osc.frequency.value = freq;
+    env.gain.setValueAtTime(0, now);
+    env.gain.linearRampToValueAtTime(i === 0 ? 0.2 : 0.09, now + 0.006);
+    env.gain.exponentialRampToValueAtTime(0.0001, now + 0.55);
+    osc.connect(env);
+    env.connect(a.master);
+    osc.start(now);
+    osc.stop(now + 0.6);
+  });
+}

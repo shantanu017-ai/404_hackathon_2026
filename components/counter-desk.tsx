@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { CounterScene } from "@/components/counter-scene";
+import { playBell } from "@/lib/sound";
 
 const PIVOT = { x: 538, y: 268 };
 const HEAT_MS = 1500;
@@ -25,6 +26,7 @@ export function CounterDesk({ onOpen, className = "" }: Props) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const lightRef = useRef<HTMLDivElement>(null);
   const dimRef = useRef<HTMLDivElement>(null);
+  const [rang, setRang] = useState(false);
   const onOpenRef = useRef(onOpen);
   onOpenRef.current = onOpen;
 
@@ -40,6 +42,8 @@ export function CounterDesk({ onOpen, className = "" }: Props) {
     const svg = desk.querySelector("svg") as SVGSVGElement | null;
     const shade = desk.querySelector("#lamp-shade");
     const seal = desk.querySelector("#seal") as SVGGraphicsElement | null;
+    const bell = desk.querySelector("#bell") as SVGGElement | null;
+    const bellBody = desk.querySelector("#bell-body") as SVGGElement | null;
 
     let running = false;
     let active = false;
@@ -131,10 +135,27 @@ export function CounterDesk({ onOpen, className = "" }: Props) {
       if (!opened) start();
     }
 
+    function ringBell() {
+      if (!bellBody) return;
+      bellBody.classList.remove("is-ringing");
+      void bellBody.getBoundingClientRect();
+      bellBody.classList.add("is-ringing");
+      playBell();
+      setRang(true);
+    }
+
+    function onBellKey(event: KeyboardEvent) {
+      if (event.key !== "Enter" && event.key !== " ") return;
+      event.preventDefault();
+      ringBell();
+    }
+
     wrap.addEventListener("pointermove", aim);
     wrap.addEventListener("pointerdown", aim);
     wrap.addEventListener("pointerleave", leave);
     wrap.addEventListener("pointercancel", leave);
+    bell?.addEventListener("click", ringBell);
+    bell?.addEventListener("keydown", onBellKey);
 
     return () => {
       cancelAnimationFrame(frame);
@@ -143,6 +164,8 @@ export function CounterDesk({ onOpen, className = "" }: Props) {
       wrap.removeEventListener("pointerdown", aim);
       wrap.removeEventListener("pointerleave", leave);
       wrap.removeEventListener("pointercancel", leave);
+      bell?.removeEventListener("click", ringBell);
+      bell?.removeEventListener("keydown", onBellKey);
     };
   }, []);
 
@@ -154,8 +177,13 @@ export function CounterDesk({ onOpen, className = "" }: Props) {
       <CounterScene />
       <div ref={dimRef} aria-hidden="true" className="desk-dim" />
       <div ref={lightRef} aria-hidden="true" className="desk-light" />
-      <p className="desk-hint mt-1 border-t border-dashed border-ink/10 pt-2 text-center text-[11px] tracking-[0.01em] text-ink-soft/80 sm:text-[12px]">
-        Move the lamp&rsquo;s light onto the seal and hold it. The button works too.
+      <p
+        aria-live="polite"
+        className="desk-hint mt-1 border-t border-dashed border-ink/10 pt-2 text-center text-[11px] tracking-[0.01em] text-ink-soft/80 sm:text-[12px]"
+      >
+        {rang
+          ? "The bell rings. Nobody comes. The letter is still yours to open."
+          : "Move the lamp\u2019s light onto the seal and hold it \u2014 or ring the bell. The button works too."}
       </p>
     </div>
   );

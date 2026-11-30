@@ -86,6 +86,20 @@ async function main() {
   ));
   const sealRestored = await page.evaluate(() => document.querySelector("#seal") !== null);
 
+  // --- the bell rings and nothing happens, on purpose ---
+  const bellBox = await page.$eval("#bell", (el) => {
+    const r = el.getBoundingClientRect();
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+  });
+  await page.mouse.click(bellBox.x, bellBox.y);
+  await wait(200);
+  const bellState = await page.evaluate(() => ({
+    ringing: document.querySelector("#bell-body")?.classList.contains("is-ringing") ?? false,
+    hint: document.querySelector(".desk-hint")?.textContent?.replace(/\s+/g, " ").trim() ?? null,
+  }));
+  if (!bellState.ringing) problems.push("bell did not ring");
+  if (!bellState.hint?.includes("Nobody comes")) problems.push("bell hint did not change");
+
   // --- filing desk ---
   await page.evaluate(() => {
     const btn = [...document.querySelectorAll("button")].find((b) =>
@@ -345,6 +359,7 @@ async function main() {
         lampOpened,
         closedByEscape,
         sealRestored,
+        bellState,
         trayCount,
         stampText,
         filedHref,

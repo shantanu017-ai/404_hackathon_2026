@@ -27,11 +27,26 @@ export function NotFoundHero({ serverPath, serverLetter }: Props) {
   const [misses, setMisses] = useState<{ count: number; before: string | null } | null>(null);
   const [offline, setOffline] = useState(false);
   const [lang, setLangState] = useState<Lang>("en");
+  const [clock, setClock] = useState<string | null>(null);
 
   useEffect(() => {
     setLangState(readLang());
     return subscribeLang(setLangState);
   }, []);
+
+  // The counter keeps the visitor's own time, so the page is never a still.
+  useEffect(() => {
+    const tick = () =>
+      setClock(
+        new Date().toLocaleTimeString(
+          lang === "hi" ? "hi-IN" : lang === "es" ? "es-ES" : "en-GB",
+          { hour: "2-digit", minute: "2-digit" },
+        ),
+      );
+    tick();
+    const id = window.setInterval(tick, 20000);
+    return () => window.clearInterval(id);
+  }, [lang]);
 
   const chooseLang = useCallback((next: Lang) => {
     writeLang(next);
@@ -227,7 +242,16 @@ export function NotFoundHero({ serverPath, serverLetter }: Props) {
           />
           <div className="mt-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
             <p className="flex items-center gap-2 text-[10.5px] uppercase tracking-[0.18em] text-ink-soft/70">
-              <span>{t.counterLine}</span>
+              <span className="relative flex items-center gap-2">
+                <span
+                  aria-hidden="true"
+                  className="live-dot h-1.5 w-1.5 shrink-0 rounded-full bg-copper/80"
+                />
+                <span>
+                  {t.counterLabel}
+                  {clock ? `, ${clock}` : ""}
+                </span>
+              </span>
               <span aria-hidden="true" className="text-ink/20">
                 ·
               </span>

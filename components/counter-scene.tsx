@@ -1,3 +1,8 @@
+import type { CSSProperties } from "react";
+
+const mote = (dx: string, dur: string, delay: string) =>
+  ({ "--dx": dx, "--dur": dur, "--delay": delay }) as CSSProperties;
+
 /**
  * The counter vignette: a sealed envelope, a striker string and a brass lamp.
  * Pure SVG so it stays crisp, animatable by id, and cheap on a slow connection.
@@ -23,6 +28,11 @@ export function CounterScene() {
           <stop offset="0" stopColor="#c88286" />
           <stop offset="1" stopColor="#94525a" />
         </radialGradient>
+        <radialGradient id="haloFill" cx="50%" cy="50%" r="50%">
+          <stop offset="0" stopColor="#ffd79a" stopOpacity="0.95" />
+          <stop offset="0.55" stopColor="#ffc582" stopOpacity="0.4" />
+          <stop offset="1" stopColor="#ffbe70" stopOpacity="0" />
+        </radialGradient>
         <linearGradient id="paperFill" x1="0" y1="0" x2="0" y2="1">
           <stop offset="0" stopColor="#fdf8ef" />
           <stop offset="1" stopColor="#f6eedf" />
@@ -35,8 +45,21 @@ export function CounterScene() {
       <rect x="0" y="354.5" width="620" height="24" fill="#e3d4ba" opacity="0.5" />
       <ellipse cx="300" cy="378" rx="188" ry="16" fill="#2a211c" opacity="0.07" />
 
+      {/* dust in the lamp's air: the counter is never quite still */}
+      <g id="motes" aria-hidden="true" fill="#b99b74">
+        <circle className="mote" style={mote("10px", "19s", "0s")} cx="196" cy="330" r="1.6" />
+        <circle className="mote" style={mote("-8px", "23s", "3s")} cx="252" cy="344" r="1.2" />
+        <circle className="mote" style={mote("14px", "17s", "6s")} cx="330" cy="336" r="2" />
+        <circle className="mote" style={mote("-12px", "26s", "1.5s")} cx="404" cy="348" r="1.3" />
+        <circle className="mote" style={mote("9px", "21s", "8s")} cx="452" cy="330" r="1.7" />
+        <circle className="mote" style={mote("-6px", "15s", "10s")} cx="508" cy="340" r="1.1" />
+        <circle className="mote" style={mote("12px", "24s", "4.5s")} cx="146" cy="352" r="1.4" />
+        <circle className="mote" style={mote("-10px", "18s", "12s")} cx="372" cy="356" r="1.2" />
+      </g>
+
       {/* lamp */}
       <g id="lamp">
+        <circle id="lamp-halo" cx="538" cy="270" r="86" fill="url(#haloFill)" />
         <ellipse cx="538" cy="366" rx="50" ry="10" fill="#8a5236" opacity="0.35" />
         <ellipse cx="538" cy="362" rx="50" ry="10" fill="url(#brass)" />
         <rect x="533" y="266" width="10" height="96" rx="5" fill="url(#brass)" />
@@ -50,6 +73,7 @@ export function CounterScene() {
       </g>
 
       <g id="envelope" transform="rotate(-2 300 280)">
+        <g id="envelope-float">
         {/* body */}
         <rect
           x="118"
@@ -122,6 +146,7 @@ export function CounterScene() {
 
         {/* wax seal */}
         <g id="seal">
+          <circle id="seal-tick" cx="300" cy="292" r="38" fill="none" stroke="#c4763f" strokeWidth="1.4" strokeDasharray="2 11" opacity="0.4" />
           <circle id="seal-heat" cx="300" cy="292" r="42" />
           <circle cx="300" cy="292" r="35" fill="url(#waxFill)" />
           <circle
@@ -143,6 +168,19 @@ export function CounterScene() {
           >
             404
           </text>
+        </g>
+        </g>
+      </g>
+
+      {/* the service bell: it rings, nobody comes */}
+      <g id="bell" role="button" tabIndex={0} aria-label="Ring the bell for the clerk">
+        <ellipse cx="86" cy="452" rx="26" ry="5" fill="#8a5236" opacity="0.16" />
+        <g id="bell-body">
+          <rect x="82" y="402" width="8" height="12" rx="4" fill="#a9673f" />
+          <path d="M63 441 Q63 414 86 414 Q109 414 109 441 Z" fill="url(#brass)" />
+          <ellipse cx="86" cy="441" rx="23" ry="4.5" fill="#a9673f" />
+          <circle cx="86" cy="452" r="3.2" fill="#8a5236" />
+          <path d="M70 437 Q71 421 86 419" stroke="#e0a877" strokeWidth="1.6" fill="none" opacity="0.6" />
         </g>
       </g>
 

@@ -19,7 +19,7 @@ export type MissCopy = {
   offline: string;
   open: string;
   orStraight: (room: string) => string;
-  counterLine: string;
+  counterLabel: string;
   deskLine: string;
   language: string;
   roomsHeading: string;
@@ -53,7 +53,7 @@ export const COPY: Record<Lang, MissCopy> = {
       "No network. This is the copy of the counter kept in your browser — the way home will be here when the connection comes back.",
     open: "Open the letter",
     orStraight: (room) => `Or go straight to the ${room}`,
-    counterLine: "Counter, 6:40 p.m.",
+    counterLabel: "Counter",
     deskLine: "nobody at the desk",
     language: "Language",
     roomsHeading: "Rooms that exist",
@@ -85,7 +85,7 @@ export const COPY: Record<Lang, MissCopy> = {
       "नेटवर्क नहीं है। यह काउंटर की वह प्रति है जो आपके ब्राउज़र में रखी है — कनेक्शन लौटते ही घर का रास्ता यहीं रहेगा।",
     open: "ख़त खोलिए",
     orStraight: (room) => `या सीधे ${room} चलिए`,
-    counterLine: "काउंटर, शाम 6:40",
+    counterLabel: "काउंटर",
     deskLine: "डेस्क पर कोई नहीं",
     language: "भाषा",
     roomsHeading: "जो कमरे हैं",
@@ -117,7 +117,7 @@ export const COPY: Record<Lang, MissCopy> = {
       "Sin red. Esta es la copia del mostrador que guarda tu navegador; la salida seguirá aquí cuando vuelva la conexión.",
     open: "Abrir la carta",
     orStraight: (room) => `O ve directo a ${room}`,
-    counterLine: "Mostrador, 18:40",
+    counterLabel: "Mostrador",
     deskLine: "nadie en el escritorio",
     language: "Idioma",
     roomsHeading: "Salas que existen",
